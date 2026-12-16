@@ -115,7 +115,7 @@ namespace {
                 continue;
             }
 
-            auto const rect = object->getBoundingBox();
+            auto const rect = object->getObjectRect();
             if (rect.size.width <= 0.f || rect.size.height <= 0.f) {
                 continue;
             }
