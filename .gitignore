@@ -1,0 +1,6 @@
+build/
+build-*/
+.vs/
+CMakeCache.txt
+CMakeFiles/
+*.geode

@@ -1,0 +1,16 @@
+{
+  "geode": "v6.0.0",
+  "gd": {
+    "win": "2.2091"
+  },
+  "id": "degeko.autodeco",
+  "name": "Free Auto Deco",
+  "version": "v1.0.0",
+  "developer": "DeGeko",
+  "description": "Adds free procedural accent decorations to selected editor structures.",
+  "tags": [
+    "editor",
+    "offline",
+    "utility"
+  ]
+}
