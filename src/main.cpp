@@ -11,9 +11,8 @@ using namespace geode::prelude;
 
 namespace {
     constexpr float CLUSTER_GAP = 24.f;
-    constexpr float ACCENT_MARGIN = 10.f;
-    constexpr float ACCENT_SPACING = 42.f;
     constexpr unsigned int MAX_ACCENTS_PER_STRUCTURE = 64;
+    ccColor3B const SHADOW_COLOR = {45, 16, 98};
 
     struct StructureBounds {
         float minX;
@@ -45,60 +44,124 @@ namespace {
             a.maxY + CLUSTER_GAP >= b.minY;
     }
 
-    unsigned int pointCount(float length) {
-        auto count = static_cast<unsigned int>(std::ceil(length / ACCENT_SPACING));
-        return std::clamp(count, 1u, 16u);
-    }
-
-    bool addAccent(LevelEditorLayer* layer, CCPoint position, unsigned int index) {
+    bool addBlock(
+        LevelEditorLayer* layer,
+        CCPoint position,
+        float width,
+        float height,
+        float rotation,
+        ccColor3B color,
+        unsigned char opacity
+    ) {
         auto* accent = layer->createObject(1, position, false);
         if (!accent) {
             return false;
         }
 
-        static constexpr ccColor3B palette[] = {
-            {70, 220, 255},
-            {255, 205, 85},
-            {215, 120, 255}
-        };
-        accent->setScale(0.25f);
-        accent->setOpacity(180);
-        accent->setChildColor(palette[index % 3]);
+        auto const size = accent->getContentSize();
+        accent->setScaleX(width / std::max(size.width, 1.f));
+        accent->setScaleY(height / std::max(size.height, 1.f));
+        accent->setRotation(rotation);
+        accent->setOpacity(opacity);
+        accent->setObjectColor(color);
+        accent->setColor(color);
         return true;
+    }
+
+    void addStyledSegment(
+        LevelEditorLayer* layer,
+        CCPoint start,
+        CCPoint end,
+        float thickness,
+        ccColor3B color,
+        unsigned int& added
+    ) {
+        if (added + 2 > MAX_ACCENTS_PER_STRUCTURE) {
+            return;
+        }
+
+        auto const dx = end.x - start.x;
+        auto const dy = end.y - start.y;
+        auto const length = std::sqrt(dx * dx + dy * dy);
+        auto const angle = std::atan2(dy, dx) * 180.f / 3.14159265f;
+        CCPoint const center = {(start.x + end.x) / 2.f, (start.y + end.y) / 2.f};
+
+        if (addBlock(layer, center, length + thickness * 2.f, thickness * 2.5f, angle, SHADOW_COLOR, 150)) {
+            ++added;
+        }
+        if (added < MAX_ACCENTS_PER_STRUCTURE &&
+            addBlock(layer, center, length, thickness, angle, color, 255)) {
+            ++added;
+        }
+    }
+
+    void addFrame(
+        LevelEditorLayer* layer,
+        StructureBounds const& bounds,
+        float padding,
+        float thickness,
+        ccColor3B color,
+        unsigned int& added
+    ) {
+        auto const left = bounds.minX - padding;
+        auto const right = bounds.maxX + padding;
+        auto const bottom = bounds.minY - padding;
+        auto const top = bounds.maxY + padding;
+
+        addStyledSegment(layer, {left, bottom}, {right, bottom}, thickness, color, added);
+        addStyledSegment(layer, {left, top}, {right, top}, thickness, color, added);
+        addStyledSegment(layer, {left, bottom}, {left, top}, thickness, color, added);
+        addStyledSegment(layer, {right, bottom}, {right, top}, thickness, color, added);
     }
 
     unsigned int decorateStructure(LevelEditorLayer* layer, StructureBounds const& bounds) {
         auto const width = std::max(0.f, bounds.maxX - bounds.minX);
         auto const height = std::max(0.f, bounds.maxY - bounds.minY);
-        auto const horizontalCount = pointCount(width);
-        auto const verticalCount = pointCount(height);
+        auto const span = std::max({width, height, 36.f});
+        auto const outerPadding = std::clamp(span * 0.48f, 28.f, 96.f);
+        auto const innerPadding = outerPadding * 0.56f;
+        auto const thickness = std::clamp(span * 0.055f, 3.5f, 8.f);
+        auto const centerX = (bounds.minX + bounds.maxX) / 2.f;
+        auto const centerY = (bounds.minY + bounds.maxY) / 2.f;
+        auto const topY = bounds.maxY + outerPadding;
+        auto const spireBaseY = topY + thickness * 2.f;
+        auto const spirePeakY = spireBaseY + outerPadding * 0.8f;
+        auto const spireHalfWidth = std::max(width * 0.28f, span * 0.18f);
         unsigned int added = 0;
 
-        auto add = [&](float x, float y) {
-            if (added >= MAX_ACCENTS_PER_STRUCTURE) {
-                return;
-            }
-            if (addAccent(layer, {x, y}, added)) {
-                ++added;
-            }
-        };
+        addFrame(layer, bounds, outerPadding, thickness, {203, 54, 255}, added);
+        addFrame(layer, bounds, innerPadding, thickness * 0.65f, {58, 220, 255}, added);
 
-        for (unsigned int i = 0; i < horizontalCount && added < MAX_ACCENTS_PER_STRUCTURE; ++i) {
-            auto const x = bounds.minX + width * (i + 1) / (horizontalCount + 1);
-            add(x, bounds.maxY + ACCENT_MARGIN);
-            add(x, bounds.minY - ACCENT_MARGIN);
+        addStyledSegment(
+            layer,
+            {centerX - spireHalfWidth, spireBaseY},
+            {centerX, spirePeakY},
+            thickness,
+            {226, 73, 255},
+            added
+        );
+        addStyledSegment(
+            layer,
+            {centerX, spirePeakY},
+            {centerX + spireHalfWidth, spireBaseY},
+            thickness,
+            {226, 73, 255},
+            added
+        );
+
+        auto const diamondRadius = std::max(thickness * 2.5f, 10.f);
+        for (auto const side : {-1.f, 1.f}) {
+            auto const diamondX = centerX + side * (width / 2.f + outerPadding * 0.72f);
+            CCPoint const top = {diamondX, centerY + diamondRadius};
+            CCPoint const right = {diamondX + diamondRadius, centerY};
+            CCPoint const bottom = {diamondX, centerY - diamondRadius};
+            CCPoint const left = {diamondX - diamondRadius, centerY};
+            addStyledSegment(layer, top, right, thickness * 0.7f, {58, 220, 255}, added);
+            addStyledSegment(layer, right, bottom, thickness * 0.7f, {58, 220, 255}, added);
+            addStyledSegment(layer, bottom, left, thickness * 0.7f, {58, 220, 255}, added);
+            addStyledSegment(layer, left, top, thickness * 0.7f, {58, 220, 255}, added);
         }
 
-        for (unsigned int i = 0; i < verticalCount && added < MAX_ACCENTS_PER_STRUCTURE; ++i) {
-            auto const y = bounds.minY + height * (i + 1) / (verticalCount + 1);
-            add(bounds.minX - ACCENT_MARGIN, y);
-            add(bounds.maxX + ACCENT_MARGIN, y);
-        }
-
-        add(bounds.minX - ACCENT_MARGIN, bounds.minY - ACCENT_MARGIN);
-        add(bounds.minX - ACCENT_MARGIN, bounds.maxY + ACCENT_MARGIN);
-        add(bounds.maxX + ACCENT_MARGIN, bounds.minY - ACCENT_MARGIN);
-        add(bounds.maxX + ACCENT_MARGIN, bounds.maxY + ACCENT_MARGIN);
         return added;
     }
 
