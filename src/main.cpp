@@ -704,9 +704,9 @@ protected:
             "Color must be primary or secondary. Return 1 to 24 elements, no markdown. "
             "The mod validates every field and draws only these built-in shapes. User request: " + prompt;
         auto const payload =
-            "{\"contents\":[{\"parts\":[{\"text\":\"" + escapeJson(fullPrompt) +
-            "\"}]}],\"generationConfig\":{\"responseMimeType\":\"application/json\","
-            "\"maxOutputTokens\":2048}}";
+            "{\"model\":\"gemini-4-hydrogen\",\"input\":\"" + escapeJson(fullPrompt) +
+            "\",\"generation_config\":{\"max_output_tokens\":2048,"
+            "\"thinking_level\":\"minimal\"},\"store\":false}";
 
         m_aiPlan.clear();
         setStatus("Contacting Gemini...");
@@ -714,9 +714,10 @@ protected:
         request
             .header("Content-Type", "application/json")
             .header("x-goog-api-key", apiKey)
+            .header("Api-Revision", "2026-05-20")
             .bodyString(payload);
         m_request.spawn(
-            request.post("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"),
+            request.post("https://generativelanguage.googleapis.com/v1beta/interactions"),
             [this](web::WebResponse response) {
                 if (!response.ok()) {
                     setStatus("Gemini request failed (HTTP " + std::to_string(response.code()) + ").");
@@ -728,18 +729,12 @@ protected:
                     return;
                 }
 
-                auto candidatesValue = responseJson.unwrap()["candidates"].asArray();
-                if (!candidatesValue || candidatesValue.unwrap().empty()) {
+                auto textValue = responseJson.unwrap()["output_text"].asString();
+                if (!textValue) {
                     setStatus("Gemini returned no design.");
                     return;
                 }
-                auto partsValue = candidatesValue.unwrap()[0]["content"]["parts"].asArray();
-                if (!partsValue || partsValue.unwrap().empty()) {
-                    setStatus("Gemini returned no design text.");
-                    return;
-                }
-                auto textValue = partsValue.unwrap()[0]["text"].asString();
-                if (!textValue || !parseAIPlan(textValue.unwrap(), m_aiPlan)) {
+                if (!parseAIPlan(textValue.unwrap(), m_aiPlan)) {
                     setStatus("Gemini's design did not match the safe format.");
                     return;
                 }
