@@ -1,4 +1,5 @@
 #include <Geode/Geode.hpp>
+#include <Geode/ObjectIDs.hpp>
 #include <Geode/modify/EditorUI.hpp>
 
 #include <algorithm>
@@ -12,6 +13,7 @@ using namespace geode::prelude;
 namespace {
     constexpr float CLUSTER_GAP = 24.f;
     constexpr unsigned int MAX_ACCENTS_PER_STRUCTURE = 64;
+    constexpr int AUTODECO_TAG = 191917;
     ccColor3B const SHADOW_COLOR = {45, 16, 98};
 
     struct StructureBounds {
@@ -44,8 +46,9 @@ namespace {
             a.maxY + CLUSTER_GAP >= b.minY;
     }
 
-    bool addBlock(
+    bool addDecorationObject(
         LevelEditorLayer* layer,
+        int objectID,
         CCPoint position,
         float width,
         float height,
@@ -53,17 +56,20 @@ namespace {
         ccColor3B color,
         unsigned char opacity
     ) {
-        auto* accent = layer->createObject(1, position, false);
+        auto* accent = layer->createObject(objectID, position, false);
         if (!accent) {
             return false;
         }
 
+        accent->setTag(AUTODECO_TAG);
         auto const size = accent->getContentSize();
         accent->setScaleX(width / std::max(size.width, 1.f));
         accent->setScaleY(height / std::max(size.height, 1.f));
         accent->setRotation(rotation);
         accent->setOpacity(opacity);
         accent->setObjectColor(color);
+        accent->setGlowColor(color);
+        accent->setGlowOpacity(opacity);
         accent->setColor(color);
         return true;
     }
@@ -86,11 +92,54 @@ namespace {
         auto const angle = std::atan2(dy, dx) * 180.f / 3.14159265f;
         CCPoint const center = {(start.x + end.x) / 2.f, (start.y + end.y) / 2.f};
 
-        if (addBlock(layer, center, length + thickness * 2.f, thickness * 2.5f, angle, SHADOW_COLOR, 150)) {
+        if (addDecorationObject(
+            layer,
+            ObjectID::StraightMediumGlow,
+            center,
+            length + thickness * 2.f,
+            thickness * 2.5f,
+            angle,
+            SHADOW_COLOR,
+            150
+        )) {
             ++added;
         }
         if (added < MAX_ACCENTS_PER_STRUCTURE &&
-            addBlock(layer, center, length, thickness, angle, color, 255)) {
+            addDecorationObject(
+                layer,
+                ObjectID::StraightMediumGlow,
+                center,
+                length,
+                thickness,
+                angle,
+                color,
+                255
+            )) {
+            ++added;
+        }
+    }
+
+    void addDetail(
+        LevelEditorLayer* layer,
+        CCPoint position,
+        float size,
+        float rotation,
+        ccColor3B color,
+        unsigned int& added
+    ) {
+        if (added >= MAX_ACCENTS_PER_STRUCTURE) {
+            return;
+        }
+        if (addDecorationObject(
+            layer,
+            ObjectID::ColoredConnectedDiamonds,
+            position,
+            size,
+            size,
+            rotation,
+            color,
+            255
+        )) {
             ++added;
         }
     }
@@ -149,6 +198,27 @@ namespace {
             added
         );
 
+        auto const cornerSize = std::clamp(span * 0.12f, 14.f, 28.f);
+        for (auto const x : {bounds.minX - outerPadding, bounds.maxX + outerPadding}) {
+            for (auto const y : {bounds.minY - outerPadding, bounds.maxY + outerPadding}) {
+                if (added >= MAX_ACCENTS_PER_STRUCTURE) {
+                    break;
+                }
+                if (addDecorationObject(
+                    layer,
+                    ObjectID::MechanicalColoredSquare,
+                    {x, y},
+                    cornerSize,
+                    cornerSize,
+                    45.f,
+                    {203, 54, 255},
+                    255
+                )) {
+                    ++added;
+                }
+            }
+        }
+
         auto const diamondRadius = std::max(thickness * 2.5f, 10.f);
         for (auto const side : {-1.f, 1.f}) {
             auto const diamondX = centerX + side * (width / 2.f + outerPadding * 0.72f);
@@ -160,6 +230,7 @@ namespace {
             addStyledSegment(layer, right, bottom, thickness * 0.7f, {58, 220, 255}, added);
             addStyledSegment(layer, bottom, left, thickness * 0.7f, {58, 220, 255}, added);
             addStyledSegment(layer, left, top, thickness * 0.7f, {58, 220, 255}, added);
+            addDetail(layer, {diamondX, centerY}, diamondRadius, 0.f, {58, 220, 255}, added);
         }
 
         return added;
@@ -174,7 +245,7 @@ namespace {
         objects.reserve(selectedObjects->count());
         for (unsigned int i = 0; i < selectedObjects->count(); ++i) {
             auto* object = static_cast<GameObject*>(selectedObjects->objectAtIndex(i));
-            if (!object) {
+            if (!object || object->getTag() == AUTODECO_TAG) {
                 continue;
             }
 
@@ -208,7 +279,49 @@ namespace {
             structures.push_back(structure);
         }
 
+        if (structures.size() > 1) {
+            auto largestSpan = 0.f;
+            for (auto const& structure : structures) {
+                largestSpan = std::max(
+                    largestSpan,
+                    std::max(structure.maxX - structure.minX, structure.maxY - structure.minY)
+                );
+            }
+            auto const minimumRelatedSpan = largestSpan * 0.2f;
+            structures.erase(
+                std::remove_if(
+                    structures.begin(),
+                    structures.end(),
+                    [minimumRelatedSpan](StructureBounds const& structure) {
+                        auto const span = std::max(
+                            structure.maxX - structure.minX,
+                            structure.maxY - structure.minY
+                        );
+                        return span < minimumRelatedSpan;
+                    }
+                ),
+                structures.end()
+            );
+        }
+
         return structures;
+    }
+
+    void clearPreviousDecorations(LevelEditorLayer* layer) {
+        std::vector<GameObject*> previous;
+        if (!layer->m_objects) {
+            return;
+        }
+
+        for (unsigned int i = 0; i < layer->m_objects->count(); ++i) {
+            auto* object = static_cast<GameObject*>(layer->m_objects->objectAtIndex(i));
+            if (object && object->getTag() == AUTODECO_TAG) {
+                previous.push_back(object);
+            }
+        }
+        for (auto* object : previous) {
+            layer->removeObject(object, true);
+        }
     }
 }
 
@@ -260,6 +373,7 @@ class $modify(FreeAutoDecoEditorUI, EditorUI) {
         }
 
         auto const structures = collectStructures(selectedObjects);
+        clearPreviousDecorations(m_editorLayer);
         unsigned int added = 0;
         for (auto const& structure : structures) {
             added += decorateStructure(m_editorLayer, structure);
