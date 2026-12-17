@@ -523,12 +523,15 @@ protected:
     LevelEditorLayer* m_layer = nullptr;
     geode::TextInput* m_prompt = nullptr;
     cocos2d::CCLabelBMFont* m_status = nullptr;
+    CCMenuItemSpriteExtra* m_generateButton = nullptr;
+    CCMenuItemSpriteExtra* m_applyAIButton = nullptr;
+    std::array<CCMenuItemSpriteExtra*, 4> m_themeButtons {};
     size_t m_themeIndex = 0;
     std::vector<AIElement> m_aiPlan;
     geode::async::TaskHolder<web::WebResponse> m_request;
 
     bool init(EditorUI* editor, LevelEditorLayer* layer) {
-        if (!geode::Popup::init(420.f, 330.f)) {
+        if (!geode::Popup::init(460.f, 380.f)) {
             return false;
         }
         m_editor = editor;
@@ -536,37 +539,49 @@ protected:
         setTitle("AUTO DECO STUDIO", "goldFont.fnt", 0.62f);
 
         auto const size = m_mainLayer->getContentSize();
-        auto* themeLabel = CCLabelBMFont::create("STYLE", "bigFont.fnt");
+        auto* themeLabel = CCLabelBMFont::create("CHOOSE A COLOR PALETTE", "bigFont.fnt");
         themeLabel->setScale(0.42f);
         themeLabel->setPosition({size.width / 2.f, size.height - 52.f});
         m_mainLayer->addChild(themeLabel);
 
         auto* themeMenu = CCMenu::create();
-        themeMenu->setPosition({size.width / 2.f, size.height - 78.f});
+        themeMenu->setPosition({size.width / 2.f, size.height - 86.f});
         for (size_t i = 0; i < THEMES.size(); ++i) {
-            auto* button = geode::Button::createWithLabel(
+            auto* sprite = ButtonSprite::create(
                 THEMES[i].name,
                 "bigFont.fnt",
-                [this, i](geode::Button*) {
-                    m_themeIndex = i;
-                    setStatus(std::string("Selected style: ") + THEMES[i].name);
-                }
+                "GJ_button_01.png",
+                0.62f
             );
-            if (button) {
-                button->setScale(0.72f);
-                button->setColor(THEMES[i].primary);
-                button->setPosition({
-                    (static_cast<float>(i) - 1.5f) * 92.f,
-                    0.f
-                });
-                themeMenu->addChild(button);
+            if (!sprite) {
+                return false;
             }
+            sprite->setColor(THEMES[i].primary);
+            auto* button = CCMenuItemSpriteExtra::create(
+                sprite,
+                this,
+                menu_selector(AutoDecoStudio::onThemeSelected)
+            );
+            if (!button) {
+                return false;
+            }
+            button->setTag(static_cast<int>(i));
+            button->setScale(i == m_themeIndex ? 1.08f : 1.f);
+            button->setPosition({(static_cast<float>(i) - 1.5f) * 100.f, 0.f});
+            m_themeButtons[i] = button;
+            themeMenu->addChild(button);
         }
         m_mainLayer->addChild(themeMenu);
 
+        auto* promptLabel = CCLabelBMFont::create("GEMINI PROMPT", "bigFont.fnt");
+        promptLabel->setScale(0.4f);
+        promptLabel->setAnchorPoint({0.f, 0.5f});
+        promptLabel->setPosition({24.f, size.height - 128.f});
+        m_mainLayer->addChild(promptLabel);
+
         m_prompt = geode::TextInput::createMultiline(
-            {370.f, 78.f},
-            "Describe the decoration you want...",
+            {408.f, 84.f},
+            "Describe the look you want...",
             "chatFont.fnt"
         );
         if (!m_prompt) {
@@ -574,39 +589,90 @@ protected:
         }
         m_prompt->setMaxCharCount(500);
         m_prompt->setWrap(true);
-        m_prompt->setPosition({size.width / 2.f, size.height - 148.f});
+        m_prompt->setFontScale(0.62f);
+        m_prompt->setPadding({9.f, 7.f});
+        m_prompt->setTextColor({235, 239, 255, 255});
+        m_prompt->setPlaceholderColor({145, 153, 183, 255});
+        m_prompt->setSelectionColor({80, 120, 255, 150});
+        m_prompt->setCaretColor({205, 190, 255, 255});
+        m_prompt->setPosition({size.width / 2.f, size.height - 185.f});
+        m_prompt->setEnterCallback([this](std::string const&) {
+            onGenerate();
+        });
         m_mainLayer->addChild(m_prompt);
 
-        m_status = CCLabelBMFont::create("Local styles work offline.", "bigFont.fnt");
-        m_status->setScale(0.34f);
-        m_status->setPosition({size.width / 2.f, size.height - 202.f});
+        auto* promptHint = CCLabelBMFont::create(
+            "Press ENTER to send your prompt. Local styles work offline.",
+            "chatFont.fnt"
+        );
+        promptHint->setScale(0.34f);
+        promptHint->setAnchorPoint({0.f, 0.5f});
+        promptHint->setPosition({25.f, size.height - 242.f});
+        m_mainLayer->addChild(promptHint);
+
+        m_status = CCLabelBMFont::create("Ready. Select a style or enter a prompt.", "bigFont.fnt");
+        m_status->setScale(0.36f);
+        m_status->setColor({190, 220, 255});
+        m_status->setPosition({size.width / 2.f, size.height - 267.f});
         m_mainLayer->addChild(m_status);
 
         auto* actionMenu = CCMenu::create();
-        actionMenu->setPosition({size.width / 2.f, 72.f});
-        auto addAction = [this, actionMenu](char const* title, float x, auto callback) {
-            auto* button = geode::Button::createWithLabel(
-                title,
-                "bigFont.fnt",
-                [this, callback](geode::Button*) { (this->*callback)(); }
-            );
-            if (button) {
-                button->setScale(0.68f);
-                button->setPosition({x, 0.f});
-                actionMenu->addChild(button);
-            }
-        };
-        addAction("GEMINI", -128.f, &AutoDecoStudio::onGenerate);
-        addAction("LOCAL", 0.f, &AutoDecoStudio::onApplyLocal);
-        addAction("APPLY AI", 128.f, &AutoDecoStudio::onApplyAI);
+        actionMenu->setPosition({size.width / 2.f, 68.f});
+        auto* generateSprite = ButtonSprite::create(
+            "GENERATE",
+            "bigFont.fnt",
+            "GJ_button_01.png",
+            0.68f
+        );
+        auto* localSprite = ButtonSprite::create(
+            "LOCAL STYLE",
+            "bigFont.fnt",
+            "GJ_button_02.png",
+            0.62f
+        );
+        auto* applySprite = ButtonSprite::create(
+            "APPLY AI",
+            "bigFont.fnt",
+            "GJ_button_03.png",
+            0.68f
+        );
+        if (!generateSprite || !localSprite || !applySprite) {
+            return false;
+        }
+        generateSprite->setColor({185, 143, 255});
+        m_generateButton = CCMenuItemSpriteExtra::create(
+            generateSprite,
+            this,
+            menu_selector(AutoDecoStudio::onGenerate)
+        );
+        auto* localButton = CCMenuItemSpriteExtra::create(
+            localSprite,
+            this,
+            menu_selector(AutoDecoStudio::onApplyLocal)
+        );
+        m_applyAIButton = CCMenuItemSpriteExtra::create(
+            applySprite,
+            this,
+            menu_selector(AutoDecoStudio::onApplyAI)
+        );
+        if (!m_generateButton || !localButton || !m_applyAIButton) {
+            return false;
+        }
+        m_applyAIButton->setEnabled(false);
+        m_generateButton->setPosition({-138.f, 0.f});
+        localButton->setPosition({0.f, 0.f});
+        m_applyAIButton->setPosition({138.f, 0.f});
+        actionMenu->addChild(m_generateButton);
+        actionMenu->addChild(localButton);
+        actionMenu->addChild(m_applyAIButton);
         m_mainLayer->addChild(actionMenu);
 
         auto* privacyLabel = CCLabelBMFont::create(
-            "Gemini receives your prompt, not level data; Google controls quotas/billing.",
+            "Your prompt and format rules go to Google; no level data is sent.",
             "chatFont.fnt"
         );
         privacyLabel->setScale(0.3f);
-        privacyLabel->setPosition({size.width / 2.f, 26.f});
+        privacyLabel->setPosition({size.width / 2.f, 23.f});
         m_mainLayer->addChild(privacyLabel);
         return true;
     }
@@ -615,6 +681,19 @@ protected:
         if (m_status) {
             m_status->setString(text.c_str());
         }
+    }
+
+    void onThemeSelected(CCObject* sender) {
+        auto const index = static_cast<CCNode*>(sender)->getTag();
+        if (index < 0 || static_cast<size_t>(index) >= THEMES.size()) {
+            setStatus("Could not select that palette.");
+            return;
+        }
+        m_themeIndex = static_cast<size_t>(index);
+        for (size_t i = 0; i < m_themeButtons.size(); ++i) {
+            m_themeButtons[i]->setScale(i == m_themeIndex ? 1.08f : 1.f);
+        }
+        setStatus(std::string("Palette selected: ") + THEMES[m_themeIndex].name);
     }
 
     bool getStructures(std::vector<StructureBounds>& structures) {
@@ -634,7 +713,7 @@ protected:
         return true;
     }
 
-    void onApplyLocal() {
+    void onApplyLocal(CCObject* = nullptr) {
         std::vector<StructureBounds> structures;
         if (!getStructures(structures)) {
             return;
@@ -656,7 +735,7 @@ protected:
         )->show();
     }
 
-    void onApplyAI() {
+    void onApplyAI(CCObject* = nullptr) {
         if (m_aiPlan.empty()) {
             setStatus("Generate a Gemini design first.");
             return;
@@ -682,7 +761,7 @@ protected:
         )->show();
     }
 
-    void onGenerate() {
+    void onGenerate(CCObject* = nullptr) {
         auto const apiKey = Mod::get()->getSettingValue<std::string>("gemini-api-key");
         if (apiKey.empty()) {
             setStatus("Add your key in the mod settings first.");
@@ -709,6 +788,8 @@ protected:
             "\"thinking_level\":\"minimal\"},\"store\":false}";
 
         m_aiPlan.clear();
+        m_applyAIButton->setEnabled(false);
+        m_generateButton->setEnabled(false);
         setStatus("Contacting Gemini...");
         auto request = web::WebRequest();
         request
@@ -719,6 +800,7 @@ protected:
         m_request.spawn(
             request.post("https://generativelanguage.googleapis.com/v1beta/interactions"),
             [this](web::WebResponse response) {
+                m_generateButton->setEnabled(true);
                 if (!response.ok()) {
                     setStatus("Gemini request failed (HTTP " + std::to_string(response.code()) + ").");
                     return;
@@ -738,6 +820,7 @@ protected:
                     setStatus("Gemini's design did not match the safe format.");
                     return;
                 }
+                m_applyAIButton->setEnabled(true);
                 setStatus("Design ready. Press APPLY AI to add it.");
             }
         );
