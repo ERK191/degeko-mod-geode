@@ -5,12 +5,20 @@
   },
   "id": "degeko.autodeco",
   "name": "Free Auto Deco",
-  "version": "v1.0.0",
+  "version": "v1.1.0",
   "developer": "ERK191",
-  "description": "Adds original neon geometric frames around selected editor structures.",
+  "description": "Decorate editor selections with offline styles or optional Gemini prompts.",
   "tags": [
     "editor",
     "offline",
     "utility"
-  ]
+  ],
+  "settings": {
+    "gemini-api-key": {
+      "type": "string",
+      "name": "Gemini API key",
+      "description": "Optional. Stored in your local Geode settings; do not share your settings files.",
+      "default": ""
+    }
+  }
 }

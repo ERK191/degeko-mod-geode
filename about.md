@@ -1,13 +1,23 @@
 # Free Auto Deco
 
-Free Auto Deco adds a compact icon button to the Geometry Dash editor's top toolbar. Select one or more structures and press it to build layered purple-and-cyan frames, a peak, and diamond accents using colorable objects and the game's glow objects. A single selected object is supported as well as a multi-object selection.
+Free Auto Deco adds a compact icon button to the Geometry Dash editor's top toolbar. Select one or more structures and open Auto Deco Studio to choose a style, apply an offline decoration, or ask Gemini for a bounded design. The included styles work without an account, network access, or payment.
 
-The decoration is generated locally from the selected objects' bounds. Clusters are separated by a small gap so distant selections are decorated independently. The mod uses built-in editor objects and does not require an account, network access, or payment.
+Gemini is optional. Add your Google Gemini API key in the mod's Geode settings, enter a prompt, choose **Gemini**, then press **Apply AI** after the design is ready. The request includes your prompt and formatting instructions; it does not upload the level or selected objects. The response is validated and limited to built-in glow lines, diamonds, and squares before anything is added.
+
+The key is stored in your local Geode settings and is not encrypted by this mod. Treat it like a password and do not share your settings files. The key is sent to Google in an HTTPS request header and is never written to the mod's logs. Google controls free-tier quotas and availability; free-tier use is not guaranteed to be unlimited, and billing may depend on your Google AI account settings. Review Google's current pricing and data-use terms before using Gemini.
+
+The offline styles are free to use and remain available if Gemini is unavailable or no key is configured. Decorations added by this version are tagged so the next run can replace them.
 
 ## Compatibility
 
 - Geometry Dash 2.2091 for Windows
 - Geode 6.0.0
+
+## Gemini API
+
+- Google Gemini API access is optional and requires your own API key.
+- Your prompt and formatting instructions are sent; no level data or selection bounds are included.
+- Google free-tier quotas and data-use terms can change. Check Google's current documentation and billing settings.
 
 ## Author
 
