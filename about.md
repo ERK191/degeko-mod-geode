@@ -1,6 +1,6 @@
 # Free Auto Deco
 
-Free Auto Deco adds an **Auto Deco** button to the Geometry Dash editor. Select one or more structures and press the button to add a colored accent border around each selected cluster.
+Free Auto Deco adds a compact icon button to the Geometry Dash editor's top toolbar. Select one or more structures and press it to add a colored accent border around each selected cluster. A single selected object is supported as well as a multi-object selection.
 
 The decoration is generated locally from the selected objects' bounds. Clusters are separated by a small gap so distant selections are decorated independently. The mod uses built-in editor objects and does not require an account, network access, or payment.
 
@@ -8,3 +8,7 @@ The decoration is generated locally from the selected objects' bounds. Clusters 
 
 - Geometry Dash 2.2091 for Windows
 - Geode 6.0.0
+
+## Author
+
+Created by [ERK191](https://github.com/ERK191).

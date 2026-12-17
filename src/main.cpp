@@ -156,12 +156,14 @@ class $modify(FreeAutoDecoEditorUI, EditorUI) {
         }
 
         auto* menu = CCMenu::create();
-        auto* sprite = ButtonSprite::create("Auto Deco");
+        auto const iconPath = (Mod::get()->getResourcesDir() / "autodeco-icon.png").string();
+        auto* sprite = CCSprite::create(iconPath.c_str());
         if (!menu || !sprite) {
             log::error("Could not create the Auto Deco editor button");
             return true;
         }
 
+        sprite->setScale(0.15f);
         auto* button = CCMenuItemSpriteExtra::create(
             sprite,
             this,
@@ -174,18 +176,27 @@ class $modify(FreeAutoDecoEditorUI, EditorUI) {
 
         menu->addChild(button);
         auto const windowSize = CCDirector::sharedDirector()->getWinSize();
-        menu->setPosition({windowSize.width - 58.f, windowSize.height - 65.f});
+        menu->setPosition({windowSize.width * 0.36f, windowSize.height - 44.f});
         this->addChild(menu, 100);
         return true;
     }
 
     void onAutoDecorate(CCObject*) {
-        if (!m_editorLayer || !m_selectedObjects || m_selectedObjects->count() == 0) {
+        if (!m_editorLayer) {
+            Notification::create("The editor is not ready", NotificationIcon::Warning)->show();
+            return;
+        }
+
+        auto* selectedObjects = m_selectedObjects;
+        if ((!selectedObjects || selectedObjects->count() == 0) && m_selectedObject) {
+            selectedObjects = CCArray::createWithObject(m_selectedObject);
+        }
+        if (!selectedObjects || selectedObjects->count() == 0) {
             Notification::create("Select a structure first", NotificationIcon::Warning)->show();
             return;
         }
 
-        auto const structures = collectStructures(m_selectedObjects);
+        auto const structures = collectStructures(selectedObjects);
         unsigned int added = 0;
         for (auto const& structure : structures) {
             added += decorateStructure(m_editorLayer, structure);
