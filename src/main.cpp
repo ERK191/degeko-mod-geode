@@ -20,7 +20,7 @@ namespace {
     constexpr float CLUSTER_GAP = 24.f;
     constexpr unsigned int MAX_ACCENTS_PER_STRUCTURE = 64;
     constexpr int AUTODECO_TAG = 191917;
-    constexpr size_t MAX_AI_ELEMENTS = 48;
+    constexpr size_t MAX_AI_ELEMENTS = 24;
 
     struct StructureTheme {
         char const* name;
@@ -549,12 +549,12 @@ protected:
                 "bigFont.fnt",
                 [this, i](geode::Button*) {
                     m_themeIndex = i;
-                    m_aiPlan.clear();
                     setStatus(std::string("Selected style: ") + THEMES[i].name);
                 }
             );
             if (button) {
                 button->setScale(0.72f);
+                button->setColor(THEMES[i].primary);
                 button->setPosition({
                     (static_cast<float>(i) - 1.5f) * 92.f,
                     0.f
